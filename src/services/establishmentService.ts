@@ -159,56 +159,76 @@ export const applyForEstablishment = async (
     select: { firstName: true, lastName: true, email: true },
   });
 
-  return prisma.organization.create({
-    data: {
-      name: input.name.trim(),
-      slug,
-      shortName: input.shortName?.trim() || null,
-      shortDescription: input.shortDescription?.trim() || null,
-      description: input.description?.trim() || null,
-      website: input.website?.trim() || null,
-      officialEmail: input.officialEmail.trim().toLowerCase(),
-      phone: input.phone?.trim() || null,
-      country: input.country?.trim() || null,
-      city: input.city?.trim() || null,
-      address: input.address?.trim() || null,
-      postalCode: input.postalCode?.trim() || null,
-      category: input.category ?? null,
-      type: input.type ?? null,
-      teachingMode: input.teachingMode ?? null,
-      languages: input.languages?.length ? JSON.stringify(input.languages) : null,
-      studyLevels: input.studyLevels?.length ? JSON.stringify(input.studyLevels) : null,
-      registrationNumber: input.registrationNumber?.trim() || null,
-      representativeFunction: input.representativeFunction.trim(),
-      requestedById: userId,
-      // The reviewer needs a person to write back to; these mirror the applicant.
-      contactName: `${applicant.firstName} ${applicant.lastName}`.trim(),
-      contactEmail: applicant.email,
-      // Explicit: an application is never active on creation.
-      status: "PENDING",
-      campuses: input.campuses?.length
-        ? {
-            create: input.campuses.map((campus) => ({
-              name: campus.name.trim(),
-              city: campus.city?.trim() || null,
-              country: campus.country?.trim() || null,
-              address: campus.address?.trim() || null,
-              postalCode: campus.postalCode?.trim() || null,
-              isOnline: campus.isOnline ?? false,
-            })),
-          }
-        : undefined,
-    },
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      status: true,
-      officialEmail: true,
-      createdAt: true,
-      campuses: { select: { id: true, name: true, isOnline: true } },
-    },
-  });
+  try {
+    return await prisma.organization.create({
+      data: {
+        name: input.name.trim(),
+        slug,
+        shortName: input.shortName?.trim() || null,
+        shortDescription: input.shortDescription?.trim() || null,
+        description: input.description?.trim() || null,
+        website: input.website?.trim() || null,
+        officialEmail: input.officialEmail.trim().toLowerCase(),
+        phone: input.phone?.trim() || null,
+        country: input.country?.trim() || null,
+        city: input.city?.trim() || null,
+        address: input.address?.trim() || null,
+        postalCode: input.postalCode?.trim() || null,
+        category: input.category ?? null,
+        type: input.type ?? null,
+        teachingMode: input.teachingMode ?? null,
+        languages: input.languages?.length ? JSON.stringify(input.languages) : null,
+        studyLevels: input.studyLevels?.length ? JSON.stringify(input.studyLevels) : null,
+        registrationNumber: input.registrationNumber?.trim() || null,
+        representativeFunction: input.representativeFunction.trim(),
+        requestedById: userId,
+        // The reviewer needs a person to write back to; these mirror the applicant.
+        contactName: `${applicant.firstName} ${applicant.lastName}`.trim(),
+        contactEmail: applicant.email,
+        // Explicit: an application is never active on creation.
+        status: "PENDING",
+        campuses: input.campuses?.length
+          ? {
+              create: input.campuses.map((campus) => ({
+                name: campus.name.trim(),
+                city: campus.city?.trim() || null,
+                country: campus.country?.trim() || null,
+                address: campus.address?.trim() || null,
+                postalCode: campus.postalCode?.trim() || null,
+                isOnline: campus.isOnline ?? false,
+              })),
+            }
+          : undefined,
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        status: true,
+        officialEmail: true,
+        createdAt: true,
+        campuses: { select: { id: true, name: true, isOnline: true } },
+      },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const target = error.meta?.target;
+      const targetName = Array.isArray(target) ? target.join(",") : String(target ?? "");
+
+      if (
+        targetName.includes("requestedById") ||
+        targetName.includes("Organization_one_live_application_per_requester_key")
+      ) {
+        throw new HttpError(409, "Vous avez deja une demande en cours d'examen");
+      }
+
+      if (targetName.includes("slug")) {
+        throw new HttpError(409, "Une demande existe deja pour cet etablissement");
+      }
+    }
+
+    throw error;
+  }
 };
 
 /** What the representative sees on the "request sent" screen and afterwards. */

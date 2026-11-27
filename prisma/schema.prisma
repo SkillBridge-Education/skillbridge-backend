@@ -655,6 +655,8 @@ model Organization {
   /// The person who applied, and their job there. Recorded because approval
   /// turns exactly this account into the school's super admin, and because a
   /// reviewer judges the applicant as much as the institution.
+  // The migration adds a partial unique index because Prisma cannot express the
+  // status-scoped one-open-application invariant in this model.
   requestedById          String?
   requestedBy            User?   @relation("OrgApplicant", fields: [requestedById], references: [id], onDelete: SetNull)
   representativeFunction String?
