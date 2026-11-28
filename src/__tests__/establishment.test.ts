@@ -66,6 +66,7 @@ const APPLICATION = {
 describe("Mon etablissement", () => {
   let representative: TestUser;
   let platformAdmin: TestUser;
+  let concurrentApplicant: TestUser | undefined;
   let organizationId: string;
   let publicId: string;
 
@@ -79,6 +80,9 @@ describe("Mon etablissement", () => {
   });
 
   afterAll(async () => {
+    if (concurrentApplicant) {
+      await prisma.organization.deleteMany({ where: { requestedById: concurrentApplicant.id } });
+    }
     await prisma.organization.deleteMany({ where: { name: APPLICATION.name } });
     await cleanupTestUsers();
     await prisma.$disconnect();
@@ -128,6 +132,32 @@ describe("Mon etablissement", () => {
         .send({ ...APPLICATION, name: "Autre Lycee Vitest" });
 
       expect(res.status).toBe(409);
+    });
+
+    it("allows only one live application from concurrent submissions", async () => {
+      const applicant = await registerUser("Concurrent");
+      concurrentApplicant = applicant;
+      const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const names = [`Concurrent Lycee ${suffix} A`, `Concurrent Lycee ${suffix} B`];
+
+      const responses = await Promise.all(
+        names.map((name) =>
+          request(app)
+            .post("/school/apply")
+            .set("Authorization", `Bearer ${applicant.token}`)
+            .send({ ...APPLICATION, name })
+        )
+      );
+
+      expect(responses.map((res) => res.status).sort()).toEqual([201, 409]);
+
+      const liveApplications = await prisma.organization.count({
+        where: {
+          requestedById: concurrentApplicant.id,
+          status: { in: ["PENDING", "ACTIVE"] },
+        },
+      });
+      expect(liveApplications).toBe(1);
     });
 
     it("refuses a website that is not https", async () => {

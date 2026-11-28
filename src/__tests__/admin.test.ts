@@ -258,8 +258,7 @@ describe("Admin API", () => {
     it("exposes no route that writes to the trail", async () => {
       // A trail that can be rewritten proves nothing, so these must not exist.
       for (const method of ["post", "patch", "delete"] as const) {
-        const res = await request(app)
-          [method]("/admin/audit")
+        const res = await request(app)[method]("/admin/audit")
           .set("Authorization", `Bearer ${admin.token}`)
           .send({ action: "FORGED" });
 
